@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title">
+  <title id="title">对象港 · 泊位立方体</title>
+  <rect x="4" y="4" width="92" height="92" rx="24" fill="#102D3C"/>
+  <path d="M23 47v16a15 15 0 0 0 15 15h24a15 15 0 0 0 15-15V47" fill="none" stroke="#52D8B7" stroke-width="7" stroke-linecap="round"/>
+  <path d="m50 21 20 11.5L50 44 30 32.5Z" fill="#DDF8F3"/>
+  <path d="m30 39 17 10v17L30 56Z" fill="#58B8C3"/>
+  <path d="m53 49 17-10v17L53 66Z" fill="#A1E7E0"/>
+</svg>

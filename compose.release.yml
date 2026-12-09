@@ -1,0 +1,81 @@
+name: oss-gateway
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: oss_gateway
+      POSTGRES_USER: oss_gateway
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a URL-safe random value}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "oss_gateway", "-d", "oss_gateway"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - database:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  api:
+    image: ${API_IMAGE:-oss-gateway-api}:${RELEASE_TAG:-dev}
+    build:
+      context: .
+      target: api
+      args:
+        VERSION: ${RELEASE_TAG:-dev}
+    environment:
+      DATABASE_URL: postgres://oss_gateway:${POSTGRES_PASSWORD}@postgres:5432/oss_gateway?sslmode=disable
+      APP_URL: ${APP_URL:?Set APP_URL to the browser-facing origin}
+      APP_URLS: ${APP_URLS:-}
+      CONFIG_SECRET: ${CONFIG_SECRET:?Set CONFIG_SECRET to a persistent random value of at least 32 characters}
+      DEFAULT_ADMIN_USERNAME: ${DEFAULT_ADMIN_USERNAME:-admin}
+      DEFAULT_ADMIN_PASSWORD: ${DEFAULT_ADMIN_PASSWORD:?Set DEFAULT_ADMIN_PASSWORD for bootstrap}
+      TRUSTED_PROXIES: ${WEB_INTERNAL_IP:-10.234.217.10}
+      IMAGE_IMPORT_DNS_TLS: ${IMAGE_IMPORT_DNS_TLS:-}
+      STORAGE_PRIVATE_ENDPOINTS: ${STORAGE_PRIVATE_ENDPOINTS:-}
+      S3_LISTEN_ADDR: ${S3_LISTEN_ADDR:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:18473/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - uploads:/data/uploads
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-oss-gateway-web}:${RELEASE_TAG:-dev}
+    build:
+      context: .
+      target: web
+    environment:
+      API_ORIGIN: http://api:18473
+      WEB_TRUSTED_PROXY: ${WEB_TRUSTED_PROXY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const response = await fetch('http://127.0.0.1:14327/api/settings/login'); if (!response.ok) process.exit(1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-14327}:14327"
+    networks:
+      default:
+        ipv4_address: ${WEB_INTERNAL_IP:-10.234.217.10}
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${RELEASE_SUBNET:-10.234.217.0/24}
+
+volumes:
+  database:
+  uploads:

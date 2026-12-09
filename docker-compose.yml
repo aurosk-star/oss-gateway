@@ -1,0 +1,22 @@
+name: oneimg-local
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: oneimg
+      POSTGRES_USER: oneimg
+      POSTGRES_PASSWORD: oneimg_dev
+    ports:
+      - "127.0.0.1:55439:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oneimg -d oneimg"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - oneimg_pg_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  oneimg_pg_data:

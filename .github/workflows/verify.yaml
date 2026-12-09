@@ -1,0 +1,63 @@
+name: Verify source
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: oss_gateway_ci
+          POSTGRES_USER: oss_gateway_ci
+          POSTGRES_PASSWORD: oss_gateway_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U oss_gateway_ci -d oss_gateway_ci"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://oss_gateway_ci:oss_gateway_ci@127.0.0.1:5432/oss_gateway_ci?sslmode=disable
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Generate Ent and verify committed schema
+        run: |
+          go generate ./ent
+          git diff --exit-code -- ent
+          test -z "$(git status --porcelain -- ent)"
+      - name: Go unit and integration tests
+        env:
+          CONFIG_SECRET: oss-gateway-ci-only-config-secret
+        run: |
+          make test
+          make test-integration
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run build
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e --workers=2

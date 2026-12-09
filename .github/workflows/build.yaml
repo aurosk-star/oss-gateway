@@ -1,0 +1,170 @@
+name: Build release images
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-docker-action@v5
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Prepare image names
+        run: |
+          repository=${GITHUB_REPOSITORY,,}
+          api_image="ghcr.io/$repository-api"
+          web_image="ghcr.io/$repository-web"
+          release_tag="$GITHUB_SHA"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            release_tag="$GITHUB_REF_NAME"
+          fi
+          {
+            printf 'API_IMAGE=%s\n' "$api_image"
+            printf 'WEB_IMAGE=%s\n' "$web_image"
+            printf 'RELEASE_TAG=%s\n' "$release_tag"
+          } >> "$GITHUB_ENV"
+      - name: Build API image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: api
+          platforms: linux/amd64
+          load: true
+          build-args: VERSION=${{ env.RELEASE_TAG }}
+          tags: ${{ env.API_IMAGE }}:${{ env.RELEASE_TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND OFL-1.1
+      - name: Build Web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: web
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.WEB_IMAGE }}:${{ env.RELEASE_TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND OFL-1.1
+      - name: Install browser test dependencies
+        working-directory: web
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bunx playwright install --with-deps chromium
+      - name: Check S3 test client
+        run: aws --version
+      - name: Start the release stack
+        run: |
+          umask 077
+          {
+            printf 'APP_URL=http://127.0.0.1:14327\n'
+            printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'CONFIG_SECRET=%s\n' "$(openssl rand -hex 32)"
+            printf 'DEFAULT_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 18)"
+          } > "$RUNNER_TEMP/oss-gateway-release.env"
+          docker compose --env-file "$RUNNER_TEMP/oss-gateway-release.env" -f compose.release.yml -f compose.s3.yml up -d --no-build --wait
+      - name: Run Chromium against the release images
+        working-directory: web
+        run: |
+          . "$RUNNER_TEMP/oss-gateway-release.env"
+          export WEB_E2E_BASE_URL="$APP_URL" WEB_E2E_USERNAME=admin WEB_E2E_PASSWORD="$DEFAULT_ADMIN_PASSWORD"
+          bun run test:e2e --workers=2
+      - name: Exercise S3 release listener with AWS CLI
+        run: |
+          set -a
+          . "$RUNNER_TEMP/oss-gateway-release.env"
+          set +a
+          export S3_ENDPOINT=http://127.0.0.1:19000
+          python3 .github/scripts/s3-release-smoke.py
+      - name: Report stack status on failure
+        if: failure()
+        run: docker ps -a --filter label=com.docker.compose.project=oss-gateway
+      - uses: docker/login-action@v4
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Package the installer
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir -p release
+          python3 .github/scripts/package-deploy.py --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" release/deploy.sh
+          bash -n release/deploy.sh
+          (
+            cd release
+            bash <(cat deploy.sh) --help
+            sha256sum deploy.sh > deploy.sh.sha256
+          )
+      - name: Verify the installer in a clean directory
+        if: github.ref_type == 'tag'
+        run: |
+          installer="$PWD/release/deploy.sh"
+          cd "$RUNNER_TEMP"
+          APP_URL=http://127.0.0.1:24327 WEB_PORT=24327 S3_PORT=29000 \
+            RELEASE_SUBNET=10.234.219.0/24 WEB_INTERNAL_IP=10.234.219.10 \
+            COMPOSE_PROJECT_NAME=oss-gateway-installer \
+            bash <(cat "$installer") --dir "$RUNNER_TEMP/installed" --s3 --no-pull
+          cmp "$RUNNER_TEMP/installed/compose.release.yml" "$GITHUB_WORKSPACE/compose.release.yml"
+          cmp "$RUNNER_TEMP/installed/compose.s3.yml" "$GITHUB_WORKSPACE/compose.s3.yml"
+          test "$(stat -c %a "$RUNNER_TEMP/installed/release.env")" = 600
+          original=$(sha256sum "$RUNNER_TEMP/installed/release.env")
+          bash <(cat "$installer") --dir "$RUNNER_TEMP/installed" --no-pull
+          test "$(sha256sum "$RUNNER_TEMP/installed/release.env")" = "$original"
+      - name: Publish the verified images
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: api
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.RELEASE_TAG }}
+          tags: ${{ env.API_IMAGE }}:${{ env.RELEASE_TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND OFL-1.1
+      - name: Publish the verified Web image
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: web
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.WEB_IMAGE }}:${{ env.RELEASE_TAG }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+            org.opencontainers.image.licenses=Apache-2.0 AND MIT AND OFL-1.1
+      - name: Publish the GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release/deploy.sh release/deploy.sh.sha256 \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$RELEASE_TAG" release/deploy.sh release/deploy.sh.sha256 \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi

@@ -1,0 +1,1222 @@
+openapi: 3.0.3
+info:
+  title: 对象港客户端 HTTP API
+  version: 1.0.0
+  description: '用于图床客户端及分享下载的 HTTP 接口。将示例服务器换成部署的对象港站点地址。图床令牌可在「站点设置 → API 与随机图」签发。
+
+
+    PicGo 的自定义 Web 图床与 Typora 的 PicGo 上传服务可使用 POST /api/upload、字段 file 和 JSON 路径 data.files.0.absolute_url。
+
+
+    S3 客户端连接使用独立监听和 SigV4 凭据，见「对象港 S3 客户端 API」。'
+servers:
+- url: https://img.example.com
+  description: 对象港站点地址示例
+tags:
+- name: 图床上传
+- name: 图库
+- name: R2 图片直传
+- name: 公开交付
+security:
+- ImageToken: []
+paths:
+  /api/uploadConfig:
+    get:
+      operationId: getUploadConfig
+      tags:
+      - 图床上传
+      summary: 读取图片上传策略
+      description: 权限 image:read。文件大小单位为字节。用 buckets 和 default_bucket 选择当前账号可用的上传存储源。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      tags:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Tag'
+                      buckets:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/StorageSource'
+                      direct_buckets:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/StorageSource'
+                      sync_buckets:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/StorageSource'
+                      local_bucket:
+                        $ref: '#/components/schemas/StorageSource'
+                      default_bucket: &id001
+                        type: integer
+                        minimum: 0
+                      multi_storage_sync: &id003
+                        type: boolean
+                      max_upload_files: *id001
+                      max_file_size: *id001
+                      allowed_types:
+                        type: array
+                        items:
+                          type: string
+                      max_image_pixels: *id001
+                      max_image_dimension: *id001
+                      tag_max_length: *id001
+                      random_image_limit: *id001
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401': &id004
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: &id002
+                $ref: '#/components/schemas/Error'
+        '403': &id005
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+  /api/buckets/list:
+    get:
+      operationId: listImageBuckets
+      tags:
+      - 图床上传
+      summary: 列出存储源
+      description: 权限 image:read。上传可用性以 /api/uploadConfig 为准。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: &id006
+                          type: integer
+                          minimum: 1
+                        name: &id018
+                          type: string
+                        type: &id019
+                          type: string
+                        enabled: *id003
+                        disabled: *id003
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401': *id004
+        '403': *id005
+  /api/upload:
+    post:
+      operationId: uploadImage
+      tags:
+      - 图床上传
+      summary: 上传单张图片
+      description: 权限 upload:write。PicGo 和 Typora 可使用字段 file，成功后从 data.files.0.absolute_url 读取完整链接。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: &id007
+                  type: string
+                  format: binary
+                bucket_id: *id006
+                folder_id: *id001
+                tags: &id008
+                  type: string
+                  description: 标签名称的 JSON 数组字符串，例如 ["相册"]。
+              required:
+              - file
+      responses: &id009
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ImageUploadBatch'
+                required:
+                - code
+                - msg
+                - message
+                - data
+              example:
+                code: 200
+                msg: ok
+                message: ok
+                data:
+                  files:
+                  - &id010
+                    success: true
+                    message: 上传成功
+                    id: 42
+                    folder_id: 0
+                    url: /uploads/2026/12/example.webp
+                    absolute_url: https://img.example.com/uploads/2026/12/example.webp
+                    mime_type: image/webp
+                  count: 1
+                  failed_count: 0
+                  sync_targets: 0
+        '400':
+          description: 参数无效时 data 为 null，全部文件失败时 data 为批量结果。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    oneOf:
+                    - $ref: '#/components/schemas/ImageUploadBatch'
+                    - type: object
+                      nullable: true
+                      enum:
+                      - null
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+        '413':
+          description: 请求体超过限制
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: 客户端请求繁忙，请按 Retry-After 重试
+          content:
+            application/json:
+              schema: *id002
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id002
+  /api/upload/images:
+    post:
+      operationId: uploadImages
+      tags:
+      - 图床上传
+      summary: 批量上传图片
+      description: 权限 upload:write。为每张图片添加同名 file[] 字段。批次部分成功时仍返回 HTTP 200，逐项检查 success。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file[]:
+                  type: array
+                  items: *id007
+                  minItems: 1
+                  maxItems: 50
+                bucket_id: *id006
+                folder_id: *id001
+                tags: *id008
+              required:
+              - file[]
+      responses: *id009
+  /api/images/url:
+    post:
+      operationId: importImage
+      tags:
+      - 图床上传
+      summary: 从图片网址导入
+      description: 权限 upload:write。URL 须可公开访问，并满足图床的文件类型和大小限制。完整链接位于 data.file.absolute_url。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url:
+                  type: string
+                  format: uri
+                tag_id:
+                  oneOf:
+                  - *id001
+                  - type: string
+                    pattern: ^[0-9]+$
+                folder_id: *id001
+                bucket_id:
+                  oneOf:
+                  - *id006
+                  - type: string
+                    pattern: ^[0-9]+$
+              required:
+              - url
+            example:
+              url: https://example.com/image.png
+              tag_id: 0
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      file:
+                        $ref: '#/components/schemas/ImageUploadResult'
+                      sync_targets: *id001
+                required:
+                - code
+                - msg
+                - message
+                - data
+              example:
+                code: 200
+                msg: ok
+                message: ok
+                data:
+                  file: *id010
+                  sync_targets: 0
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: 客户端请求繁忙，请按 Retry-After 重试
+          content:
+            application/json:
+              schema: *id002
+  /api/images:
+    get:
+      operationId: listImages
+      tags:
+      - 图库
+      summary: 列出当前账号的图片
+      description: 权限 image:read。url 和 thumbnail 可相对站点地址解析。
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: search
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按名称搜索
+      - name: tags
+        in: query
+        required: false
+        schema:
+          type: string
+          example: 1,2
+        description: 逗号分隔的标签 ID，0 表示无标签
+      - name: folder_id
+        in: query
+        required: false
+        schema: *id001
+        description: 0 表示未归档
+      - name: bucket
+        in: query
+        required: false
+        schema: *id006
+      - name: deletion
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - active
+          - deleting
+          - all
+      - name: sort_by
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: sort_order
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - asc
+          - desc
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      images:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/GalleryImage'
+                      total: *id001
+                      page: *id006
+                      limit: *id006
+                      total_pages: *id001
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+  /api/images/{id}:
+    get:
+      operationId: getImage
+      tags:
+      - 图库
+      summary: 查询图片详情
+      description: 权限 image:read。
+      parameters:
+      - &id011
+        name: id
+        in: path
+        required: true
+        schema: *id006
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/GalleryImage'
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id002
+    delete:
+      operationId: deleteImage
+      tags:
+      - 图库
+      summary: 删除图片
+      description: 权限 image:delete。
+      parameters:
+      - *id011
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data: &id017
+                    type: object
+                    nullable: true
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id002
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id002
+  /api/images/batch-delete:
+    post:
+      operationId: deleteImages
+      tags:
+      - 图库
+      summary: 批量删除图片
+      description: 权限 image:delete。响应逐项返回结果。不存在的图片按已删除处理。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items: *id006
+                  minItems: 1
+                  maxItems: 200
+              required:
+              - ids
+            example:
+              ids:
+              - 42
+              - 43
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      requested: *id001
+                      deleted:
+                        type: array
+                        items: *id006
+                      failed:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: *id006
+                            message:
+                              type: string
+                      deleted_count: *id001
+                      failed_count: *id001
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '401':
+          description: 令牌缺失、无效或已过期
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+  /api/tags:
+    get:
+      operationId: listTags
+      tags:
+      - 图库
+      summary: 列出图片标签
+      description: 权限 image:read。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tag'
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401': *id004
+        '403': *id005
+  /api/images/random:
+    get:
+      operationId: getRandomImages
+      tags:
+      - 公开交付
+      summary: 取得公开随机图片
+      description: 由站点设置决定是否开放。model=image 时只返回一张，仍受图片交付访问策略约束。
+      security: []
+      parameters:
+      - name: model
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - json
+          - image
+          default: json
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 1
+        description: 实际最大值由站点配置决定
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 按标签名称筛选
+      responses:
+        '200':
+          description: 返回 JSON 图片列表或图片字节。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        image:
+                          type: string
+                        url:
+                          type: string
+                          format: uri
+                required:
+                - code
+                - msg
+                - message
+                - data
+            image/*:
+              schema: *id007
+        '302':
+          description: 图片存储启用 CDN 时可能重定向。
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: *id002
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id002
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id002
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id002
+  /api/file-shares:
+    get:
+      operationId: downloadSharedFile
+      tags:
+      - 公开交付
+      summary: 下载已分享文件
+      description: 分享链接可以过期或撤销。公开下载通过链接令牌授权。
+      security: []
+      parameters:
+      - &id012
+        name: token
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 分享链接提供的令牌
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+          example: bytes=0-1023
+      responses:
+        '200':
+          description: 文件字节
+          headers: &id013
+            Content-Disposition:
+              schema:
+                type: string
+              description: 附件文件名
+          content:
+            application/octet-stream:
+              schema: *id007
+        '206':
+          description: 单段范围内容
+          content:
+            application/octet-stream:
+              schema: *id007
+        '416':
+          description: 范围无效
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: 客户端请求繁忙，请按 Retry-After 重试
+          content:
+            application/json:
+              schema: *id002
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id002
+    head:
+      operationId: headSharedFile
+      tags:
+      - 公开交付
+      summary: 查询已分享文件的响应头
+      security: []
+      parameters:
+      - *id012
+      responses:
+        '200':
+          description: 文件有效
+          headers: *id013
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id002
+        '429':
+          description: 客户端请求繁忙，请按 Retry-After 重试
+          content:
+            application/json:
+              schema: *id002
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id002
+  /api/uploads/direct:
+    post:
+      operationId: createDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 创建 R2 图片直传任务
+      description: 权限 upload:write。选用上传策略 direct_buckets 中的 R2 存储源。创建时尝试返回上传指令。也可调用任务的 sign 接口获取指令。用返回的方法和请求头上传原始文件，然后确认。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                client_id:
+                  type: string
+                bucket_id: *id006
+                filename:
+                  type: string
+                size:
+                  type: integer
+                  minimum: 1
+                content_type:
+                  type: string
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-fA-F]{64}$
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  maxItems: 50
+                folder_id: *id001
+              required:
+              - bucket_id
+              - filename
+              - size
+      responses: &id015
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/DirectUploadTask'
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401': *id004
+        '400':
+          description: 请求参数无效或上传失败
+          content:
+            application/json:
+              schema: &id014
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      retryable: *id003
+                    required:
+                    - code
+                    - retryable
+                    nullable: true
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '403':
+          description: 权限不足或站点策略拒绝
+          content:
+            application/json:
+              schema: *id014
+        '404':
+          description: 资源不存在或链接失效
+          content:
+            application/json:
+              schema: *id014
+        '409':
+          description: 资源状态冲突
+          content:
+            application/json:
+              schema: *id014
+        '503':
+          description: 文件或存储暂时不可用
+          content:
+            application/json:
+              schema: *id014
+    get:
+      operationId: listDirectUploads
+      tags:
+      - R2 图片直传
+      summary: 列出当前账号的直传任务
+      description: 权限 upload:write。
+      responses:
+        '200':
+          description: 操作成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                  msg:
+                    type: string
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DirectUploadTask'
+                required:
+                - code
+                - msg
+                - message
+                - data
+        '401': *id004
+        '403': *id005
+  /api/uploads/direct/{id}:
+    get:
+      operationId: getDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 查询直传任务
+      description: 权限 upload:write。可轮询任务状态。
+      parameters:
+      - &id016
+        name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 直传任务 ID
+      responses: *id015
+    delete:
+      operationId: cancelDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 取消直传任务
+      description: 权限 upload:write。仅取消具备可取消状态的任务。
+      parameters:
+      - *id016
+      responses: *id015
+  /api/uploads/direct/{id}/sign:
+    post:
+      operationId: signDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 获取 R2 上传指令
+      description: 权限 upload:write。上传 URL 和必须提交的请求头在 data.upload 中。
+      parameters:
+      - *id016
+      responses: *id015
+  /api/uploads/direct/{id}/complete:
+    post:
+      operationId: completeDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 确认 R2 上传
+      description: 权限 upload:write。在 R2 PUT 成功后调用，随后查询任务状态。
+      parameters:
+      - *id016
+      responses: *id015
+  /api/uploads/direct/{id}/fallback:
+    post:
+      operationId: fallbackDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 通过服务端补传
+      description: 权限 upload:write。按当前任务的文件约束重新提交文件。
+      parameters:
+      - *id016
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: *id007
+              required:
+              - file
+      responses: *id015
+  /api/uploads/direct/{id}/retry:
+    post:
+      operationId: retryDirectUpload
+      tags:
+      - R2 图片直传
+      summary: 重试可恢复任务
+      description: 权限 upload:write。可重试状态通过 retryable 字段识别。
+      parameters:
+      - *id016
+      responses: *id015
+components:
+  securitySchemes:
+    ImageToken:
+      type: http
+      scheme: bearer
+      description: 对象港图床 API 凭据。
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+        msg:
+          type: string
+        message:
+          type: string
+        data: *id017
+      required:
+      - code
+      - msg
+      - message
+      - data
+    Tag:
+      type: object
+      properties:
+        id: *id001
+        name:
+          type: string
+      required:
+      - id
+      - name
+    StorageSource:
+      type: object
+      properties:
+        id: *id006
+        name: *id018
+        type: *id019
+    GalleryImage:
+      type: object
+      properties:
+        id: *id006
+        url:
+          type: string
+        thumbnail:
+          type: string
+        filename:
+          type: string
+        file_size: *id001
+        mimeType:
+          type: string
+        width: *id001
+        height: *id001
+        storage:
+          type: string
+        bucket_id: *id006
+        folder_id: *id001
+        created_at: &id020
+          type: string
+          format: date-time
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        deleting: *id003
+    ImageUploadResult:
+      type: object
+      properties:
+        success: *id003
+        message:
+          type: string
+        error_code:
+          type: string
+        id: *id006
+        folder_id: *id001
+        url:
+          type: string
+          example: /uploads/2026/12/example.webp
+        absolute_url:
+          type: string
+          format: uri
+          example: https://img.example.com/uploads/2026/12/example.webp
+        thumbnail_url:
+          type: string
+        storage:
+          type: string
+        filename:
+          type: string
+        file_size: *id001
+        thumbnail_size: *id001
+        mime_type:
+          type: string
+        width: *id001
+        height: *id001
+        created_at:
+          type: string
+          example: '2026-12-09 12:00:00'
+      required:
+      - success
+      - folder_id
+    ImageUploadBatch:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageUploadResult'
+        count: *id001
+        failed_count: *id001
+        sync_targets: *id001
+      required:
+      - files
+      - count
+      - failed_count
+      - sync_targets
+    DirectUploadTask:
+      type: object
+      properties:
+        id:
+          type: string
+        client_id:
+          type: string
+        bucket_id: *id006
+        image_id: *id006
+        url:
+          type: string
+        thumbnail:
+          type: string
+        filename:
+          type: string
+        status:
+          type: string
+        transport:
+          type: string
+        error_code:
+          type: string
+        retryable: *id003
+        attempts: *id001
+        created_at: *id020
+        updated_at: *id020
+        upload:
+          type: object
+          properties:
+            url:
+              type: string
+              format: uri
+            method:
+              type: string
+              example: PUT
+            headers:
+              type: object
+              additionalProperties:
+                type: string
+            expires_at: *id020

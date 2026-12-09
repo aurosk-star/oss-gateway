@@ -1,0 +1,505 @@
+openapi: 3.0.3
+info:
+  title: 对象港 S3 客户端 API
+  version: 1.0.0
+  description: '端点使用对象港独立 S3 监听，寻址方式为 path-style，区域为 us-east-1。使用 AWS CLI、rclone 或 AWS SDK 生成 SigV4 请求头。
+
+
+    在「站点设置 → API 与随机图 → S3 访问」建桶并首次签发凭据。轮转时新密钥生效并撤销同桶旧密钥。
+
+
+    AWS CLI 设置 s3.addressing_style=path。rclone 设置 provider=Other、force_path_style=true、no_check_bucket=true。
+
+
+    对象站点上限最高为 128 MiB。支持同桶服务端复制，以及单对象 GET 和 HEAD 的 SigV4 预签名 URL。虚拟主机式寻址、对象版本和生命周期属于后续范围。'
+servers:
+- url: http://127.0.0.1:19000
+  description: 本机启用 S3 监听后的示例端点
+tags:
+- name: 桶与列表
+- name: 对象与分片
+security:
+- SigV4: []
+paths:
+  /:
+    get:
+      operationId: listBuckets
+      tags:
+      - 桶与列表
+      summary: 列出授权桶
+      description: 需要读权限。凭据只列出自己获授权的逻辑桶。
+      responses:
+        '200':
+          description: 逻辑桶列表
+          content:
+            application/xml:
+              schema:
+                type: string
+              example: <ListAllMyBucketsResult><Buckets><Bucket><Name>archive</Name></Bucket></Buckets></ListAllMyBucketsResult>
+        '403': &id001
+          description: 签名、凭据、权限或配额不符合要求
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+  /{bucket}:
+    head:
+      operationId: headBucket
+      tags:
+      - 桶与列表
+      summary: 检查桶是否可访问
+      parameters:
+      - &id002
+        name: bucket
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 已在对象港绑定存储源的逻辑桶名
+      responses:
+        '200':
+          description: 桶可访问
+          headers:
+            X-Amz-Bucket-Region:
+              schema:
+                type: string
+                example: us-east-1
+        '403': *id001
+        '404': &id003
+          description: 逻辑桶、对象或分片上传不存在
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+    get:
+      operationId: listBucketContents
+      tags:
+      - 桶与列表
+      summary: 列举对象、查询区域或列举分片上传
+      description: ListObjectsV2 使用 list-type=2。省略 list-type 使用 V1。单独使用 ?location 查询桶区域。使用 ?uploads 列举分片上传，需写权限。查询分组标记与对象分页选项按对应操作使用。
+      parameters:
+      - *id002
+      - name: list-type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '2'
+      - name: location
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 查询桶区域的空值标记
+      - name: uploads
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 列举分片上传的空值标记
+      - name: prefix
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: delimiter
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: max-keys
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      - name: marker
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: continuation-token
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: start-after
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: encoding-type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - url
+      - name: key-marker
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: upload-id-marker
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: max-uploads
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      responses:
+        '200':
+          description: XML 根元素由查询操作决定
+          content:
+            application/xml:
+              schema:
+                type: string
+              example: <ListBucketResult><Name>archive</Name><IsTruncated>false</IsTruncated></ListBucketResult>
+        '400': &id004
+          description: 请求参数、XML 或校验和无效
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+        '403': *id001
+        '404': *id003
+        '501': &id017
+          description: 此协议操作或选项尚未实现
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+    post:
+      operationId: deleteObjects
+      tags:
+      - 桶与列表
+      summary: 批量删除对象
+      description: 需要删除权限。使用 ?delete。Delete XML 中可提供多个 Object/Key 和 Quiet。
+      parameters:
+      - *id002
+      - name: delete
+        in: query
+        required: true
+        schema:
+          type: string
+        description: 批量删除的空值标记
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+            example: <Delete><Object><Key>example.txt</Key></Object></Delete>
+      responses:
+        '200':
+          description: 逐项结果
+          content:
+            application/xml:
+              schema:
+                type: string
+              example: <DeleteResult><Deleted><Key>example.txt</Key></Deleted></DeleteResult>
+        '400': *id004
+        '403': *id001
+        '404': *id003
+        '503': &id012
+          description: 存储服务繁忙或速率受限
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+  /{bucket}/{key}:
+    head:
+      operationId: headObject
+      tags:
+      - 对象与分片
+      summary: 获取对象元数据
+      parameters:
+      - *id002
+      - &id005
+        name: key
+        in: path
+        required: true
+        schema:
+          type: string
+        description: 完整对象键，可包含斜杠和 UTF‑8 字符。使用 S3 SDK 对路径签名。
+      - &id006
+        name: If-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      - &id007
+        name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      - &id008
+        name: If-Modified-Since
+        in: header
+        required: false
+        schema:
+          type: string
+      - &id009
+        name: If-Unmodified-Since
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 返回 ETag、Last-Modified、Content-Length 和内容类型
+        '304':
+          description: 对象未更改
+        '403': *id001
+        '404': *id003
+        '412': &id011
+          description: 对象预条件不满足
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+    get:
+      operationId: getObjectOrListParts
+      tags:
+      - 对象与分片
+      summary: 下载对象或列举分片
+      description: GetObject 需要读权限，可用 SigV4 预签名 URL，有效期最长七天。带 uploadId 的 ListParts 需要写权限。
+      parameters:
+      - *id002
+      - *id005
+      - name: uploadId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: part-number-marker
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+      - name: max-parts
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+        description: 单段范围，例如 bytes=0-1023
+      - *id006
+      - *id007
+      - *id008
+      - *id009
+      responses:
+        '200':
+          description: 对象内容或 ListPartsResult XML
+          content:
+            application/octet-stream:
+              schema: &id010
+                type: string
+                format: binary
+            application/xml:
+              schema:
+                type: string
+              example: <ListPartsResult><IsTruncated>false</IsTruncated></ListPartsResult>
+        '206':
+          description: 单段范围内容
+          content:
+            application/octet-stream:
+              schema: *id010
+        '304':
+          description: 对象未更改
+        '416':
+          description: 范围无效
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+        '400': *id004
+        '403': *id001
+        '404': *id003
+        '412': *id011
+        '503': *id012
+    put:
+      operationId: putObjectOrUploadPart
+      tags:
+      - 对象与分片
+      summary: 写入对象、上传分片或同桶服务端复制
+      description: 需要写权限。PutObject 同键写入会覆盖旧对象。UploadPart 同时传 uploadId 和 partNumber。CopyObject 同时需要读权限，携带 x-amz-copy-source 并保持请求体为空。对象大小、文件类型及容量受站点策略限制。
+      parameters:
+      - *id002
+      - *id005
+      - name: uploadId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: partNumber
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10000
+      - &id013
+        name: If-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      - &id014
+        name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      - name: x-amz-copy-source
+        in: header
+        required: false
+        description: URI 编码的同桶源对象路径。
+        schema:
+          type: string
+      - name: x-amz-metadata-directive
+        in: header
+        required: false
+        schema:
+          type: string
+          enum: [COPY, REPLACE]
+      requestBody:
+        required: false
+        content:
+          application/octet-stream:
+            schema: *id010
+      responses:
+        '200':
+          description: 上传返回 ETag 响应头。复制返回包含 ETag 和 LastModified 的 CopyObjectResult XML。
+          headers:
+            ETag:
+              schema:
+                type: string
+        '400': *id004
+        '403': *id001
+        '404': *id003
+        '409': &id015
+          description: 操作冲突
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+        '412': *id011
+        '413': &id016
+          description: 超出对象大小上限
+          content:
+            application/xml:
+              schema:
+                $ref: '#/components/schemas/S3Error'
+        '503': *id012
+    post:
+      operationId: createOrCompleteMultipartUpload
+      tags:
+      - 对象与分片
+      summary: 初始化或完成分片上传
+      description: 需要写权限。?uploads 初始化，保持请求体为空。?uploadId=… 完成分片，在 XML 中按序提交分片号和 ETag。除最后一片外，每片至少 5 MiB。默认 SDK 分片流程及逐片 CRC64NVME
+        可用。
+      parameters:
+      - *id002
+      - *id005
+      - name: uploads
+        in: query
+        required: false
+        schema:
+          type: string
+        description: 初始化分片的空值标记
+      - name: uploadId
+        in: query
+        required: false
+        schema:
+          type: string
+      - *id013
+      - *id014
+      requestBody:
+        required: false
+        content:
+          application/xml:
+            schema:
+              type: string
+            example: <CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>&quot;example&quot;</ETag></Part></CompleteMultipartUpload>
+      responses:
+        '200':
+          description: 初始化返回 UploadId，完成返回 ETag
+          content:
+            application/xml:
+              schema:
+                type: string
+              example: <InitiateMultipartUploadResult><Bucket>archive</Bucket><Key>example.bin</Key><UploadId>example</UploadId></InitiateMultipartUploadResult>
+        '400': *id004
+        '403': *id001
+        '404': *id003
+        '409': *id015
+        '412': *id011
+        '413': *id016
+        '501': *id017
+        '503': *id012
+    delete:
+      operationId: deleteObjectOrAbortMultipartUpload
+      tags:
+      - 对象与分片
+      summary: 删除对象或取消分片上传
+      description: DeleteObject 需要删除权限。带 uploadId 的 AbortMultipartUpload 需要写权限。
+      parameters:
+      - *id002
+      - *id005
+      - name: uploadId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: If-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 操作完成
+        '400': *id004
+        '403': *id001
+        '404': *id003
+        '409': *id015
+        '412': *id011
+components:
+  securitySchemes:
+    SigV4:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: AWS4-HMAC-SHA256 签名头。使用 S3 客户端按方法、路径、查询和请求体生成，同时提交签名要求的 x-amz 请求头。
+  schemas:
+    S3Error:
+      type: object
+      properties:
+        Code:
+          type: string
+        Message:
+          type: string
+        RequestId:
+          type: string
+      required:
+      - Code
+      - Message
+      - RequestId
+      xml:
+        name: Error

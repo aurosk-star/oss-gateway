@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      S3_LISTEN_ADDR: 0.0.0.0:19000
+    ports:
+      - "${S3_BIND:-127.0.0.1}:${S3_PORT:-19000}:19000"
