@@ -455,6 +455,16 @@ func StoredSizeLTE(v int64) predicate.PrivateFile {
 	return predicate.PrivateFile(sql.FieldLTE(FieldStoredSize, v))
 }
 
+// StoragePartsIsNil applies the IsNil predicate on the "storage_parts" field.
+func StoragePartsIsNil() predicate.PrivateFile {
+	return predicate.PrivateFile(sql.FieldIsNull(FieldStorageParts))
+}
+
+// StoragePartsNotNil applies the NotNil predicate on the "storage_parts" field.
+func StoragePartsNotNil() predicate.PrivateFile {
+	return predicate.PrivateFile(sql.FieldNotNull(FieldStorageParts))
+}
+
 // StatusEQ applies the EQ predicate on the "status" field.
 func StatusEQ(v Status) predicate.PrivateFile {
 	return predicate.PrivateFile(sql.FieldEQ(FieldStatus, v))

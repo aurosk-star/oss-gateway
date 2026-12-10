@@ -158,7 +158,7 @@ func (s *PrivateFiles) Upload(ctx context.Context, actor domain.Principal, polic
 	if err != nil {
 		return domain.PrivateFile{}, err
 	}
-	if err := s.putReader(ctx, file, encoded); err != nil {
+	if err := s.putReader(ctx, &file, encoded); err != nil {
 		s.discardFailedUpload(ctx, file)
 		return domain.PrivateFile{}, domain.Wrap(domain.KindUnavailable, "保存文件失败", err)
 	}
@@ -318,7 +318,11 @@ func (s *PrivateFiles) clean(ctx context.Context, file domain.PrivateFile) error
 		var driver storage.Driver
 		driver, err = s.drivers.ResolveForDelete(ctx, file.BucketID)
 		if err == nil {
-			err = driver.Delete(ctx, storage.Ref{Key: file.Key})
+			if requiresDeleteMetadata(driver) {
+				err = s.deletePrivateParts(ctx, driver, file)
+			} else {
+				err = driver.Delete(ctx, storage.Ref{Key: file.Key})
+			}
 		}
 	}
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {

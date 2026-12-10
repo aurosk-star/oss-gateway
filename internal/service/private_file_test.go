@@ -10,6 +10,7 @@ import (
 	"oneimg/internal/adapter/media"
 	"oneimg/internal/adapter/storage"
 	"oneimg/internal/domain"
+	"oneimg/internal/repository"
 )
 
 func TestPrivateFileTypePolicyUsesDetectedMIME(t *testing.T) {
@@ -90,3 +91,78 @@ func (r privateFileRemoteDriver) Resolve(context.Context, int) (storage.Driver, 
 func (r privateFileRemoteDriver) ResolveForDelete(ctx context.Context, id int) (storage.Driver, error) {
 	return r.Resolve(ctx, id)
 }
+
+func TestPrivateFileMetadataStorageRoundTrip(t *testing.T) {
+	store, err := media.NewLocalStore(t.TempDir(), "private-file-test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	driver := &privateChunkTestDriver{objects: map[string][]byte{}}
+	repo := &privateChunkTestRepo{}
+	files := NewPrivateFiles(repo, nil, store, privateFileRemoteDriver{driver}, nil, time.Now)
+	content := bytes.Repeat([]byte("test content"), (18<<20)/12)
+	file, _, encoded, discard, err := files.stage(t.Context(), 2, "test.bin", int64(len(content)), func(dst io.Writer) error {
+		_, err := dst.Write(content)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer discard()
+	file.ID = 1
+	if err := files.putReader(t.Context(), &file, encoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.parts) != 2 || len(driver.objects) != 2 {
+		t.Fatalf("recorded %d parts, stored %d documents", len(repo.parts), len(driver.objects))
+	}
+	file.StorageParts = repo.parts
+	_, result, err := files.read(t.Context(), file)
+	if err != nil || !bytes.Equal(content, result) {
+		t.Fatalf("download differs: %v", err)
+	}
+	if err := files.clean(t.Context(), file); err != nil || len(driver.objects) != 0 {
+		t.Fatalf("cleanup: %v, %d remaining", err, len(driver.objects))
+	}
+}
+
+type privateChunkTestDriver struct {
+	storage.Driver
+	objects map[string][]byte
+}
+
+func (*privateChunkTestDriver) RequiresDeleteMetadata() bool { return true }
+func (d *privateChunkTestDriver) Put(_ context.Context, ref storage.Ref, input io.Reader, opts storage.PutOptions) (storage.Info, error) {
+	body, err := io.ReadAll(input)
+	if err != nil {
+		return storage.Info{}, err
+	}
+	if len(body) > 16<<20 {
+		return storage.Info{}, io.ErrShortWrite
+	}
+	d.objects[ref.Key] = body
+	return storage.Info{Size: int64(len(body)), Metadata: map[string]string{"file_id": ref.Key, "message_id": "42", "chat_id": "chat"}}, nil
+}
+func (d *privateChunkTestDriver) Get(_ context.Context, ref storage.Ref) (io.ReadCloser, error) {
+	body, ok := d.objects[ref.Metadata["file_id"]]
+	if !ok {
+		return nil, storage.ErrNotFound
+	}
+	return io.NopCloser(bytes.NewReader(body)), nil
+}
+func (d *privateChunkTestDriver) Delete(_ context.Context, ref storage.Ref) error {
+	delete(d.objects, ref.Metadata["file_id"])
+	return nil
+}
+
+type privateChunkTestRepo struct {
+	repository.PrivateFiles
+	parts []domain.PrivateStoragePart
+}
+
+func (r *privateChunkTestRepo) RecordStoragePart(_ context.Context, _ int, _ time.Time, part domain.PrivateStoragePart) error {
+	r.parts = append(r.parts, part)
+	return nil
+}
+func (*privateChunkTestRepo) FinishCleanup(context.Context, domain.PrivateFile) error { return nil }

@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+var ErrMessageDeletionRestricted = errors.New("telegram message cannot be deleted")
+
 type telegramDriver struct {
 	token   string
 	chatID  string
@@ -28,11 +30,21 @@ type telegramResponse struct {
 	Result      json.RawMessage `json:"result"`
 	ErrorCode   int             `json:"error_code"`
 	Description string          `json:"description"`
+	Parameters  struct {
+		RetryAfter int `json:"retry_after"`
+	} `json:"parameters"`
 }
+
+type telegramRateLimit struct{ delay time.Duration }
+
+func (e telegramRateLimit) Error() string { return "telegram API rate limit exceeded" }
 
 type telegramMessage struct {
 	MessageID int `json:"message_id"`
-	Document  struct {
+	Chat      struct {
+		ID int64 `json:"id"`
+	} `json:"chat"`
+	Document struct {
 		FileID   string `json:"file_id"`
 		FileSize int64  `json:"file_size"`
 		MimeType string `json:"mime_type"`
@@ -104,16 +116,35 @@ func (d *telegramDriver) Put(ctx context.Context, ref Ref, r io.Reader, o PutOpt
 		return Info{}, err
 	}
 	var result telegramMessage
-	if err := d.call(ctx, "sendDocument", &body, form.FormDataContentType(), &result); err != nil {
+	contentType := form.FormDataContentType()
+	err = d.call(ctx, "sendDocument", bytes.NewReader(body.Bytes()), contentType, &result)
+	var limit telegramRateLimit
+	if errors.As(err, &limit) {
+		// A flood control response explicitly rejects the upload. A transport
+		// error can leave a message behind, so only retry the former.
+		timer := time.NewTimer(limit.delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return Info{}, ctx.Err()
+		case <-timer.C:
+		}
+		err = d.call(ctx, "sendDocument", bytes.NewReader(body.Bytes()), contentType, &result)
+	}
+	if err != nil {
 		return Info{}, err
 	}
 	if result.Document.FileID == "" || result.MessageID <= 0 {
 		return Info{}, errors.New("telegram response did not contain document metadata")
 	}
+	chatID := d.chatID
+	if result.Chat.ID != 0 {
+		chatID = strconv.FormatInt(result.Chat.ID, 10)
+	}
 	metadata := map[string]string{
 		"file_id":    result.Document.FileID,
 		"message_id": strconv.Itoa(result.MessageID),
-		"chat_id":    d.chatID,
+		"chat_id":    chatID,
 	}
 	return Info{Size: count.n, ContentType: result.Document.MimeType, Metadata: metadata}, nil
 }
@@ -252,12 +283,19 @@ func (d *telegramDriver) call(ctx context.Context, method string, body io.Reader
 		return err
 	}
 	if !envelope.OK {
+		if envelope.ErrorCode == http.StatusTooManyRequests && envelope.Parameters.RetryAfter > 0 && envelope.Parameters.RetryAfter <= 30 {
+			return telegramRateLimit{delay: time.Duration(envelope.Parameters.RetryAfter) * time.Second}
+		}
 		if response.StatusCode == http.StatusNotFound || envelope.ErrorCode == http.StatusNotFound {
 			return ErrNotFound
 		}
 		if method == "deleteMessage" && envelope.ErrorCode == http.StatusBadRequest &&
 			strings.EqualFold(envelope.Description, "Bad Request: message to delete not found") {
 			return ErrNotFound
+		}
+		if method == "deleteMessage" && envelope.ErrorCode == http.StatusBadRequest &&
+			strings.EqualFold(envelope.Description, "Bad Request: message can't be deleted") {
+			return ErrMessageDeletionRestricted
 		}
 		return fmt.Errorf("telegram API error %d: %s", envelope.ErrorCode, envelope.Description)
 	}

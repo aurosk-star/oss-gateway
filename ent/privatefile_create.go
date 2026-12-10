@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"oneimg/ent/fileshare"
 	"oneimg/ent/privatefile"
+	"oneimg/internal/domain"
 	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
@@ -60,6 +61,12 @@ func (_c *PrivateFileCreate) SetFileSize(v int64) *PrivateFileCreate {
 // SetStoredSize sets the "stored_size" field.
 func (_c *PrivateFileCreate) SetStoredSize(v int64) *PrivateFileCreate {
 	_c.mutation.SetStoredSize(v)
+	return _c
+}
+
+// SetStorageParts sets the "storage_parts" field.
+func (_c *PrivateFileCreate) SetStorageParts(v []domain.PrivateStoragePart) *PrivateFileCreate {
+	_c.mutation.SetStorageParts(v)
 	return _c
 }
 
@@ -287,6 +294,10 @@ func (_c *PrivateFileCreate) createSpec() (*PrivateFile, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.StoredSize(); ok {
 		_spec.SetField(privatefile.FieldStoredSize, field.TypeInt64, value)
 		_node.StoredSize = value
+	}
+	if value, ok := _c.mutation.StorageParts(); ok {
+		_spec.SetField(privatefile.FieldStorageParts, field.TypeJSON, value)
+		_node.StorageParts = value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(privatefile.FieldStatus, field.TypeEnum, value)

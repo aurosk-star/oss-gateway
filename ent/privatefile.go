@@ -3,8 +3,10 @@
 package ent
 
 import (
+	"encoding/json"
 	"fmt"
 	"oneimg/ent/privatefile"
+	"oneimg/internal/domain"
 	"strings"
 	"time"
 
@@ -31,6 +33,8 @@ type PrivateFile struct {
 	FileSize int64 `json:"file_size,omitempty"`
 	// StoredSize holds the value of the "stored_size" field.
 	StoredSize int64 `json:"stored_size,omitempty"`
+	// StorageParts holds the value of the "storage_parts" field.
+	StorageParts []domain.PrivateStoragePart `json:"-"`
 	// Status holds the value of the "status" field.
 	Status privatefile.Status `json:"status,omitempty"`
 	// CleanupAfter holds the value of the "cleanup_after" field.
@@ -66,6 +70,8 @@ func (*PrivateFile) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
+		case privatefile.FieldStorageParts:
+			values[i] = new([]byte)
 		case privatefile.FieldID, privatefile.FieldUserID, privatefile.FieldBucketID, privatefile.FieldFileSize, privatefile.FieldStoredSize:
 			values[i] = new(sql.NullInt64)
 		case privatefile.FieldObjectKey, privatefile.FieldFilename, privatefile.FieldMimeType, privatefile.FieldStatus:
@@ -134,6 +140,14 @@ func (_m *PrivateFile) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field stored_size", values[i])
 			} else if value.Valid {
 				_m.StoredSize = value.Int64
+			}
+		case privatefile.FieldStorageParts:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field storage_parts", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.StorageParts); err != nil {
+					return fmt.Errorf("unmarshal field storage_parts: %w", err)
+				}
 			}
 		case privatefile.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -215,6 +229,8 @@ func (_m *PrivateFile) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("stored_size=")
 	builder.WriteString(fmt.Sprintf("%v", _m.StoredSize))
+	builder.WriteString(", ")
+	builder.WriteString("storage_parts=<sensitive>")
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Status))

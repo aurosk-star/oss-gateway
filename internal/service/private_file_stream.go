@@ -146,7 +146,12 @@ func (s *PrivateFiles) openStored(ctx context.Context, file domain.PrivateFile) 
 	if err != nil {
 		return nil, nil, err
 	}
-	body, err := driver.Get(ctx, storage.Ref{Key: file.Key})
+	var body io.ReadCloser
+	if len(file.StorageParts) > 0 {
+		body, err = openPrivateParts(ctx, driver, file)
+	} else {
+		body, err = driver.Get(ctx, storage.Ref{Key: file.Key})
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -190,7 +195,7 @@ func (r *remoteCiphertext) ReadAt(p []byte, off int64) (int, error) {
 	return r.cache.ReadAt(p, off)
 }
 
-func (s *PrivateFiles) putReader(ctx context.Context, file domain.PrivateFile, encoded io.Reader) error {
+func (s *PrivateFiles) putReader(ctx context.Context, file *domain.PrivateFile, encoded io.Reader) error {
 	if file.BucketID == domain.LocalBucketID {
 		_, err := s.local.PutPrivateReader(ctx, file.Key, encoded, file.StoredSize)
 		return err
@@ -198,6 +203,9 @@ func (s *PrivateFiles) putReader(ctx context.Context, file domain.PrivateFile, e
 	driver, err := s.drivers.Resolve(ctx, file.BucketID)
 	if err != nil {
 		return err
+	}
+	if requiresDeleteMetadata(driver) {
+		return s.putPrivateParts(ctx, driver, file, encoded)
 	}
 	_, err = driver.Put(ctx, storage.Ref{Key: file.Key}, encoded,
 		storage.PutOptions{Size: file.StoredSize, ContentType: "application/octet-stream"})
@@ -218,5 +226,5 @@ func (s *PrivateFiles) read(ctx context.Context, file domain.PrivateFile) (domai
 }
 
 func (s *PrivateFiles) put(ctx context.Context, file domain.PrivateFile, encoded []byte) error {
-	return s.putReader(ctx, file, bytes.NewReader(encoded))
+	return s.putReader(ctx, &file, bytes.NewReader(encoded))
 }

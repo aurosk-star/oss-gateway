@@ -163,6 +163,12 @@ func (s *storageManagementService) Update(ctx context.Context, actor domain.Prin
 			break
 		}
 	}
+	if typ := bucket.Type; typ == "telegram" && previous["token"] != config["token"] {
+		oldBot, _, oldValid := strings.Cut(previous["token"], ":")
+		newBot, _, newValid := strings.Cut(config["token"], ":")
+		// Telegram file references belong to the bot that received them.
+		destinationChanged = destinationChanged || !oldValid || !newValid || oldBot == "" || oldBot != newBot
+	}
 	updated, err := s.repository.Update(ctx, id, bucket, destinationChanged)
 	if err != nil {
 		return StorageBucketResult{}, err

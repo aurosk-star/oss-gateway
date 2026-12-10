@@ -181,8 +181,7 @@ func (r *s3Objects) ListBucketSources(ctx context.Context, ownerID int) ([]domai
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.client.StorageBucket.Query().Where(storagebucket.DisabledEQ(false),
-		storagebucket.TypeIn("default", "s3", "r2")).
+	rows, err := r.client.StorageBucket.Query().Where(storagebucket.DisabledEQ(false)).
 		Select(storagebucket.FieldID, storagebucket.FieldName, storagebucket.FieldType).
 		Order(generated.Asc(storagebucket.FieldName)).All(ctx)
 	if err != nil {
@@ -191,7 +190,7 @@ func (r *s3Objects) ListBucketSources(ctx context.Context, ownerID int) ([]domai
 	sources := make([]domain.StorageBucket, 0, len(rows))
 	for _, row := range rows {
 		source := mapStorageBucket(row)
-		if allows(source) {
+		if domain.SupportsPrivateFiles(source.Type) && allows(source) {
 			sources = append(sources, source)
 		}
 	}
@@ -252,9 +251,7 @@ func checkS3BucketAccess(ctx context.Context, client *generated.Client, ownerID,
 }
 
 func checkS3Storage(ctx context.Context, client *generated.Client, owner *generated.User, physical *generated.StorageBucket) error {
-	switch physical.Type {
-	case "default", "s3", "r2":
-	default:
+	if !domain.SupportsPrivateFiles(physical.Type) {
 		return domain.Wrap(domain.KindForbidden, "该存储源不支持 S3 桶", nil)
 	}
 	allows, err := s3StoragePolicy(ctx, client, owner)

@@ -29,6 +29,8 @@ const (
 	FieldFileSize = "file_size"
 	// FieldStoredSize holds the string denoting the stored_size field in the database.
 	FieldStoredSize = "stored_size"
+	// FieldStorageParts holds the string denoting the storage_parts field in the database.
+	FieldStorageParts = "storage_parts"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldCleanupAfter holds the string denoting the cleanup_after field in the database.
@@ -58,6 +60,7 @@ var Columns = []string{
 	FieldMimeType,
 	FieldFileSize,
 	FieldStoredSize,
+	FieldStorageParts,
 	FieldStatus,
 	FieldCleanupAfter,
 	FieldCreatedAt,

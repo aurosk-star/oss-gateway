@@ -940,7 +940,7 @@ func init() {
 	// privatefile.StoredSizeValidator is a validator for the "stored_size" field. It is called by the builders before save.
 	privatefile.StoredSizeValidator = privatefileDescStoredSize.Validators[0].(func(int64) error)
 	// privatefileDescCreatedAt is the schema descriptor for created_at field.
-	privatefileDescCreatedAt := privatefileFields[9].Descriptor()
+	privatefileDescCreatedAt := privatefileFields[10].Descriptor()
 	// privatefile.DefaultCreatedAt holds the default value on creation for the created_at field.
 	privatefile.DefaultCreatedAt = privatefileDescCreatedAt.Default.(func() time.Time)
 	replicataskFields := schema.ReplicaTask{}.Fields()

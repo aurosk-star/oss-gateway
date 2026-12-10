@@ -15,6 +15,8 @@ psql "$RESTORE_DATABASE_URL" -c 'SELECT name, applied_at FROM oss_gateway_migrat
 
 本地启动需要原部署使用的 `CONFIG_SECRET`。恢复存储卷和远端对象后，从文件库及 S3 验证已有对象、分享链接和未完成分片，再开放写入。需要回退时，使用升级前的数据库及存储快照，并启动与快照匹配的 API 镜像。
 
+Telegram 私有对象的密文文档保存在配置的聊天中，其顺序和消息引用保存在 PostgreSQL 的 `private_files.storage_parts`。恢复时需要同一组文档、可读取文档的原机器人、原 `CONFIG_SECRET` 和与文档一致的数据库备份。
+
 ## Prometheus
 
 在发布环境设置 `METRICS_TOKEN`，让采集器从 API 容器的 `/metrics` 路径抓取，携带 Bearer 令牌。默认关闭该路由。Compose 同一网络内可使用 `api:18473` 作为目标。

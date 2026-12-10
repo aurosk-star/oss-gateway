@@ -199,5 +199,28 @@ func mapPrivateFile(row *generated.PrivateFile) domain.PrivateFile {
 	}
 	return domain.PrivateFile{ID: row.ID, BucketID: row.BucketID,
 		Filename: row.Filename, MIME: row.MimeType, Size: row.FileSize, CreatedAt: row.CreatedAt,
-		Key: row.ObjectKey, StoredSize: row.StoredSize, Status: string(row.Status)}
+		Key: row.ObjectKey, StoredSize: row.StoredSize, Status: string(row.Status), StorageParts: row.StorageParts}
+}
+
+func (r *privateFiles) RecordStoragePart(ctx context.Context, id int, deadline time.Time, part domain.PrivateStoragePart) error {
+	tx, err := r.client.Tx(ctx)
+	if err != nil {
+		return mapEntError(err)
+	}
+	defer tx.Rollback()
+	row, err := tx.PrivateFile.Query().Where(privatefile.IDEQ(id),
+		privatefile.StatusEQ(privatefile.StatusPending),
+		privatefile.CleanupAfterEQ(deadline)).ForUpdate().Only(ctx)
+	if err != nil {
+		return mapEntError(err)
+	}
+	for _, recorded := range row.StorageParts {
+		if recorded.Key == part.Key {
+			return nil
+		}
+	}
+	if err := tx.PrivateFile.UpdateOne(row).SetStorageParts(append(row.StorageParts, part)).Exec(ctx); err != nil {
+		return mapEntError(err)
+	}
+	return mapEntError(tx.Commit())
 }

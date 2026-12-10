@@ -126,6 +126,29 @@ func TestTestingSavedStorageRequiresUpdatePermission(t *testing.T) {
 	}
 }
 
+func TestTelegramStorageUpdatePreservesBotIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		token    string
+		conflict bool
+	}{
+		{token: "123:rotated"},
+		{token: "456:unrelated", conflict: true},
+	} {
+		repo := &storageBucketsFake{bucket: domain.StorageBucket{
+			ID: 2, Type: "telegram", Usage: 1,
+			ConfigCiphertext: `encrypted:{"chat_id":"-10042","token":"123:original"}`,
+		}}
+		svc := NewStorageManagementService(repo, testStorageCipher{}, storageDriverFactoryFake{})
+		actor := domain.Principal{UserID: domain.SuperAdminID, Role: domain.RoleAdmin}
+		_, err := svc.Update(t.Context(), actor, 2, StorageBucketCommand{
+			Name: "chat", Type: "telegram", Config: map[string]string{"token": tc.token},
+		})
+		if tc.conflict && !domain.IsKind(err, domain.KindConflict) || !tc.conflict && err != nil {
+			t.Fatalf("update with changed identity %t: %v", tc.conflict, err)
+		}
+	}
+}
+
 type storageBucketsFake struct {
 	bucket  domain.StorageBucket
 	created int
@@ -143,7 +166,10 @@ func (f *storageBucketsFake) Create(_ context.Context, bucket domain.StorageBuck
 	f.bucket = bucket
 	return bucket, nil
 }
-func (f *storageBucketsFake) Update(_ context.Context, _ int, bucket domain.StorageBucket, _ bool) (domain.StorageBucket, error) {
+func (f *storageBucketsFake) Update(_ context.Context, _ int, bucket domain.StorageBucket, destinationChanged bool) (domain.StorageBucket, error) {
+	if destinationChanged && (f.bucket.Usage > 0 || f.bucket.Reserved > 0) {
+		return domain.StorageBucket{}, domain.Wrap(domain.KindConflict, "storage still in use", nil)
+	}
 	bucket.Usage = f.bucket.Usage
 	bucket.Reserved = f.bucket.Reserved
 	bucket.ID = 2

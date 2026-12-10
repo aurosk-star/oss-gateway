@@ -1,11 +1,16 @@
 package storage
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestTelegramProbeRejectsInaccessibleChat(t *testing.T) {
@@ -63,5 +68,32 @@ func TestTelegramDeleteResponse(t *testing.T) {
 				t.Fatalf("Delete() = %v, want error %t", err, tc.wantError)
 			}
 		})
+	}
+}
+
+func TestTelegramPutRetriesExplicitRateLimit(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil || !bytes.Contains(body, []byte("ciphertext")) {
+			t.Errorf("invalid upload body: %v", err)
+		}
+		if attempts.Add(1) == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"ok":false,"error_code":429,"parameters":{"retry_after":1}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1,"document":{"file_id":"document"}}}`)
+	}))
+	defer server.Close()
+	driver, err := NewTelegram(Config{Type: "telegram", Endpoint: server.URL, Token: "secret", ChatID: "chat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	info, err := driver.Put(ctx, Ref{Key: "part-1"}, strings.NewReader("ciphertext"), PutOptions{Size: 10})
+	if err != nil || info.Metadata["file_id"] != "document" || attempts.Load() != 2 {
+		t.Fatalf("upload got %d attempts, reference %v, error %v", attempts.Load(), info.Metadata, err)
 	}
 }

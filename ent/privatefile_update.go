@@ -9,10 +9,12 @@ import (
 	"oneimg/ent/fileshare"
 	"oneimg/ent/predicate"
 	"oneimg/ent/privatefile"
+	"oneimg/internal/domain"
 	"time"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 )
 
@@ -26,6 +28,24 @@ type PrivateFileUpdate struct {
 // Where appends a list predicates to the PrivateFileUpdate builder.
 func (_u *PrivateFileUpdate) Where(ps ...predicate.PrivateFile) *PrivateFileUpdate {
 	_u.mutation.Where(ps...)
+	return _u
+}
+
+// SetStorageParts sets the "storage_parts" field.
+func (_u *PrivateFileUpdate) SetStorageParts(v []domain.PrivateStoragePart) *PrivateFileUpdate {
+	_u.mutation.SetStorageParts(v)
+	return _u
+}
+
+// AppendStorageParts appends value to the "storage_parts" field.
+func (_u *PrivateFileUpdate) AppendStorageParts(v []domain.PrivateStoragePart) *PrivateFileUpdate {
+	_u.mutation.AppendStorageParts(v)
+	return _u
+}
+
+// ClearStorageParts clears the value of the "storage_parts" field.
+func (_u *PrivateFileUpdate) ClearStorageParts() *PrivateFileUpdate {
+	_u.mutation.ClearStorageParts()
 	return _u
 }
 
@@ -153,6 +173,17 @@ func (_u *PrivateFileUpdate) sqlSave(ctx context.Context) (_node int, err error)
 			}
 		}
 	}
+	if value, ok := _u.mutation.StorageParts(); ok {
+		_spec.SetField(privatefile.FieldStorageParts, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedStorageParts(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, privatefile.FieldStorageParts, value)
+		})
+	}
+	if _u.mutation.StoragePartsCleared() {
+		_spec.ClearField(privatefile.FieldStorageParts, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(privatefile.FieldStatus, field.TypeEnum, value)
 	}
@@ -225,6 +256,24 @@ type PrivateFileUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *PrivateFileMutation
+}
+
+// SetStorageParts sets the "storage_parts" field.
+func (_u *PrivateFileUpdateOne) SetStorageParts(v []domain.PrivateStoragePart) *PrivateFileUpdateOne {
+	_u.mutation.SetStorageParts(v)
+	return _u
+}
+
+// AppendStorageParts appends value to the "storage_parts" field.
+func (_u *PrivateFileUpdateOne) AppendStorageParts(v []domain.PrivateStoragePart) *PrivateFileUpdateOne {
+	_u.mutation.AppendStorageParts(v)
+	return _u
+}
+
+// ClearStorageParts clears the value of the "storage_parts" field.
+func (_u *PrivateFileUpdateOne) ClearStorageParts() *PrivateFileUpdateOne {
+	_u.mutation.ClearStorageParts()
+	return _u
 }
 
 // SetStatus sets the "status" field.
@@ -380,6 +429,17 @@ func (_u *PrivateFileUpdateOne) sqlSave(ctx context.Context) (_node *PrivateFile
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.StorageParts(); ok {
+		_spec.SetField(privatefile.FieldStorageParts, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedStorageParts(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, privatefile.FieldStorageParts, value)
+		})
+	}
+	if _u.mutation.StoragePartsCleared() {
+		_spec.ClearField(privatefile.FieldStorageParts, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(privatefile.FieldStatus, field.TypeEnum, value)

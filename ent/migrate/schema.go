@@ -452,6 +452,7 @@ var (
 		{Name: "mime_type", Type: field.TypeString, Size: 255},
 		{Name: "file_size", Type: field.TypeInt64},
 		{Name: "stored_size", Type: field.TypeInt64},
+		{Name: "storage_parts", Type: field.TypeJSON, Nullable: true},
 		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "ready", "deleting"}, Default: "pending"},
 		{Name: "cleanup_after", Type: field.TypeTime, Nullable: true},
 		{Name: "created_at", Type: field.TypeTime},
@@ -465,17 +466,17 @@ var (
 			{
 				Name:    "privatefile_user_id_status_id",
 				Unique:  false,
-				Columns: []*schema.Column{PrivateFilesColumns[1], PrivateFilesColumns[8], PrivateFilesColumns[0]},
+				Columns: []*schema.Column{PrivateFilesColumns[1], PrivateFilesColumns[9], PrivateFilesColumns[0]},
 			},
 			{
 				Name:    "privatefile_bucket_id_status",
 				Unique:  false,
-				Columns: []*schema.Column{PrivateFilesColumns[2], PrivateFilesColumns[8]},
+				Columns: []*schema.Column{PrivateFilesColumns[2], PrivateFilesColumns[9]},
 			},
 			{
 				Name:    "privatefile_status_cleanup_after",
 				Unique:  false,
-				Columns: []*schema.Column{PrivateFilesColumns[8], PrivateFilesColumns[9]},
+				Columns: []*schema.Column{PrivateFilesColumns[9], PrivateFilesColumns[10]},
 			},
 		},
 	}

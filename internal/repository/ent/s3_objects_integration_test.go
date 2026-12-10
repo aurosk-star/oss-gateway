@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -271,5 +272,55 @@ func TestS3ObjectStorageSourceBinding(t *testing.T) {
 	}
 	if err := storage.Delete(ctx, source.ID); err != nil {
 		t.Fatalf("delete released storage source: %v", err)
+	}
+}
+
+func TestS3RemoteBucketSources(t *testing.T) {
+	ctx := t.Context()
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := postgres.Open(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := postgres.NewEntClient(db)
+	defer client.Close()
+	if err := postgres.EnsureSchema(ctx, client); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureLocalBucket(ctx, client); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewAuthSettingsRepository(client).Get(ctx); err != nil {
+		t.Fatal(err)
+	}
+	owner := client.User.Create().SetUsername(uuid.NewString()).SetPasswordHash("unused").
+		SetRole(domain.RoleAdmin).SetPermissionCodes([]string{"storage:create", "storage:update", "storage:delete"}).SaveX(ctx)
+	defer client.User.DeleteOneID(owner.ID).Exec(ctx)
+	repo := NewS3Objects(client)
+	for _, kind := range []string{"webdav", "ftp"} {
+		t.Run(kind, func(t *testing.T) {
+			name := kind + "-" + uuid.NewString()
+			source := client.StorageBucket.Create().SetName(name).SetType(kind).SaveX(ctx)
+			defer client.StorageBucket.DeleteOneID(source.ID).Exec(ctx)
+			sources, err := repo.ListBucketSources(ctx, owner.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(sources, func(item domain.StorageBucket) bool { return item.ID == source.ID }) {
+				t.Fatalf("%s source missing from S3 candidates", kind)
+			}
+			bucket, err := repo.CreateBucket(ctx, owner.ID, name, source.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.S3Bucket.DeleteOneID(bucket.ID).Exec(ctx)
+			found, err := repo.StatBucket(ctx, owner.ID, name)
+			if err != nil || found.StorageBucketID != source.ID {
+				t.Fatalf("bound source = %d, error = %v", found.StorageBucketID, err)
+			}
+		})
 	}
 }

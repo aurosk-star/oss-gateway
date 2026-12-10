@@ -21,7 +21,7 @@
 在已安装 Docker、Docker Compose v2、Bash、curl、OpenSSL 和 `flock` 的 Linux 主机执行以下命令。
 
 ```bash
-bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.1.1/deploy.sh)
+bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.2.0/deploy.sh)
 ```
 
 安装向导支持中文和 English，可设置安装目录、Web 访问地址和 S3 监听。部署完成后访问 `http://127.0.0.1:14327`（默认地址），使用管理员账号 `admin` 以及安装目录 `release.env` 中的 `DEFAULT_ADMIN_PASSWORD` 登录。发布镜像支持 Linux amd64 和 arm64。更多选项见 [Docker 部署](#docker-部署)。
@@ -45,7 +45,7 @@ bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v
 - 允许配置文件 MIME 类型、单文件大小限制和用户配额，适用于文档、Markdown、归档和其他获准的文件类型。
 - 为文件创建有效期为 1 分钟至 30 天的分享链接，接收者可通过链接下载文件。文件所有者可以提前撤销分享，删除文件时相应链接失效。
 - 私有文件采用分段认证加密进行存储，上传和下载采用流式处理，并支持单段 HTTP Range 范围读取。
-- 可在授权的本地、S3、R2、WebDAV 或 FTP 存储源中选择文件保存位置。
+- 可在授权的本地、S3、R2、WebDAV、FTP 或 Telegram 存储源中选择文件保存位置。
 
 ### 图床与图片管理
 
@@ -65,9 +65,11 @@ bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v
 | 本地磁盘 | ✓ | ✓ | ✓ |
 | S3 兼容服务（如 MinIO） | ✓ | ✓ | ✓ |
 | Cloudflare R2 | ✓ | ✓ | ✓ |
-| WebDAV | ✓ | ✓ | — |
-| FTP | ✓ | ✓ | — |
-| Telegram | ✓ | — | — |
+| WebDAV | ✓ | ✓ | ✓ |
+| FTP | ✓ | ✓ | ✓ |
+| Telegram | ✓ | ✓ | ✓ |
+
+WebDAV 和 FTP 的 S3 逻辑桶支持，以及 Telegram 的私有文件和 S3 支持，从 v0.2.0 起可用。Telegram 将私有文件和 S3 对象的密文分成不超过 16 MiB 的文档。超过平台的消息删除时限后，删除操作会撤销对象港的访问并释放配额，Telegram 可能保留密文。[Telegram Bot API](https://core.telegram.org/bots/api#deletemessage)
 
 管理界面提供存储源新增、编辑、连接测试、启停、容量设置和使用量查看。管理员可以指定默认存储源、游客存储源以及按角色或账号分配可用存储源。后台定期检查存储连接，并展示健康状态和历史检查结果。
 

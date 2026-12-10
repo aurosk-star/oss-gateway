@@ -34,6 +34,7 @@ import (
 	"oneimg/ent/storagecheck"
 	"oneimg/ent/tag"
 	"oneimg/ent/user"
+	"oneimg/internal/domain"
 	"sync"
 	"time"
 
@@ -14146,30 +14147,32 @@ func (m *LoginEventMutation) ResetEdge(name string) error {
 // PrivateFileMutation represents an operation that mutates the PrivateFile nodes in the graph.
 type PrivateFileMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *int
-	user_id        *int
-	adduser_id     *int
-	bucket_id      *int
-	addbucket_id   *int
-	object_key     *string
-	filename       *string
-	mime_type      *string
-	file_size      *int64
-	addfile_size   *int64
-	stored_size    *int64
-	addstored_size *int64
-	status         *privatefile.Status
-	cleanup_after  *time.Time
-	created_at     *time.Time
-	clearedFields  map[string]struct{}
-	shares         map[int]struct{}
-	removedshares  map[int]struct{}
-	clearedshares  bool
-	done           bool
-	oldValue       func(context.Context) (*PrivateFile, error)
-	predicates     []predicate.PrivateFile
+	op                  Op
+	typ                 string
+	id                  *int
+	user_id             *int
+	adduser_id          *int
+	bucket_id           *int
+	addbucket_id        *int
+	object_key          *string
+	filename            *string
+	mime_type           *string
+	file_size           *int64
+	addfile_size        *int64
+	stored_size         *int64
+	addstored_size      *int64
+	storage_parts       *[]domain.PrivateStoragePart
+	appendstorage_parts []domain.PrivateStoragePart
+	status              *privatefile.Status
+	cleanup_after       *time.Time
+	created_at          *time.Time
+	clearedFields       map[string]struct{}
+	shares              map[int]struct{}
+	removedshares       map[int]struct{}
+	clearedshares       bool
+	done                bool
+	oldValue            func(context.Context) (*PrivateFile, error)
+	predicates          []predicate.PrivateFile
 }
 
 var _ ent.Mutation = (*PrivateFileMutation)(nil)
@@ -14602,6 +14605,71 @@ func (m *PrivateFileMutation) ResetStoredSize() {
 	m.addstored_size = nil
 }
 
+// SetStorageParts sets the "storage_parts" field.
+func (m *PrivateFileMutation) SetStorageParts(dsp []domain.PrivateStoragePart) {
+	m.storage_parts = &dsp
+	m.appendstorage_parts = nil
+}
+
+// StorageParts returns the value of the "storage_parts" field in the mutation.
+func (m *PrivateFileMutation) StorageParts() (r []domain.PrivateStoragePart, exists bool) {
+	v := m.storage_parts
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldStorageParts returns the old "storage_parts" field's value of the PrivateFile entity.
+// If the PrivateFile object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PrivateFileMutation) OldStorageParts(ctx context.Context) (v []domain.PrivateStoragePart, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldStorageParts is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldStorageParts requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldStorageParts: %w", err)
+	}
+	return oldValue.StorageParts, nil
+}
+
+// AppendStorageParts adds dsp to the "storage_parts" field.
+func (m *PrivateFileMutation) AppendStorageParts(dsp []domain.PrivateStoragePart) {
+	m.appendstorage_parts = append(m.appendstorage_parts, dsp...)
+}
+
+// AppendedStorageParts returns the list of values that were appended to the "storage_parts" field in this mutation.
+func (m *PrivateFileMutation) AppendedStorageParts() ([]domain.PrivateStoragePart, bool) {
+	if len(m.appendstorage_parts) == 0 {
+		return nil, false
+	}
+	return m.appendstorage_parts, true
+}
+
+// ClearStorageParts clears the value of the "storage_parts" field.
+func (m *PrivateFileMutation) ClearStorageParts() {
+	m.storage_parts = nil
+	m.appendstorage_parts = nil
+	m.clearedFields[privatefile.FieldStorageParts] = struct{}{}
+}
+
+// StoragePartsCleared returns if the "storage_parts" field was cleared in this mutation.
+func (m *PrivateFileMutation) StoragePartsCleared() bool {
+	_, ok := m.clearedFields[privatefile.FieldStorageParts]
+	return ok
+}
+
+// ResetStorageParts resets all changes to the "storage_parts" field.
+func (m *PrivateFileMutation) ResetStorageParts() {
+	m.storage_parts = nil
+	m.appendstorage_parts = nil
+	delete(m.clearedFields, privatefile.FieldStorageParts)
+}
+
 // SetStatus sets the "status" field.
 func (m *PrivateFileMutation) SetStatus(pr privatefile.Status) {
 	m.status = &pr
@@ -14811,7 +14879,7 @@ func (m *PrivateFileMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PrivateFileMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 11)
 	if m.user_id != nil {
 		fields = append(fields, privatefile.FieldUserID)
 	}
@@ -14832,6 +14900,9 @@ func (m *PrivateFileMutation) Fields() []string {
 	}
 	if m.stored_size != nil {
 		fields = append(fields, privatefile.FieldStoredSize)
+	}
+	if m.storage_parts != nil {
+		fields = append(fields, privatefile.FieldStorageParts)
 	}
 	if m.status != nil {
 		fields = append(fields, privatefile.FieldStatus)
@@ -14864,6 +14935,8 @@ func (m *PrivateFileMutation) Field(name string) (ent.Value, bool) {
 		return m.FileSize()
 	case privatefile.FieldStoredSize:
 		return m.StoredSize()
+	case privatefile.FieldStorageParts:
+		return m.StorageParts()
 	case privatefile.FieldStatus:
 		return m.Status()
 	case privatefile.FieldCleanupAfter:
@@ -14893,6 +14966,8 @@ func (m *PrivateFileMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldFileSize(ctx)
 	case privatefile.FieldStoredSize:
 		return m.OldStoredSize(ctx)
+	case privatefile.FieldStorageParts:
+		return m.OldStorageParts(ctx)
 	case privatefile.FieldStatus:
 		return m.OldStatus(ctx)
 	case privatefile.FieldCleanupAfter:
@@ -14956,6 +15031,13 @@ func (m *PrivateFileMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetStoredSize(v)
+		return nil
+	case privatefile.FieldStorageParts:
+		v, ok := value.([]domain.PrivateStoragePart)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetStorageParts(v)
 		return nil
 	case privatefile.FieldStatus:
 		v, ok := value.(privatefile.Status)
@@ -15059,6 +15141,9 @@ func (m *PrivateFileMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *PrivateFileMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(privatefile.FieldStorageParts) {
+		fields = append(fields, privatefile.FieldStorageParts)
+	}
 	if m.FieldCleared(privatefile.FieldCleanupAfter) {
 		fields = append(fields, privatefile.FieldCleanupAfter)
 	}
@@ -15076,6 +15161,9 @@ func (m *PrivateFileMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *PrivateFileMutation) ClearField(name string) error {
 	switch name {
+	case privatefile.FieldStorageParts:
+		m.ClearStorageParts()
+		return nil
 	case privatefile.FieldCleanupAfter:
 		m.ClearCleanupAfter()
 		return nil
@@ -15107,6 +15195,9 @@ func (m *PrivateFileMutation) ResetField(name string) error {
 		return nil
 	case privatefile.FieldStoredSize:
 		m.ResetStoredSize()
+		return nil
+	case privatefile.FieldStorageParts:
+		m.ResetStorageParts()
 		return nil
 	case privatefile.FieldStatus:
 		m.ResetStatus()

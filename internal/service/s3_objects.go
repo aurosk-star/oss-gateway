@@ -195,11 +195,13 @@ func (s *S3Objects) ReceiveObject(ctx context.Context, ownerID int, bucketName, 
 		return domain.S3Object{}, domain.Wrap(domain.KindValidation, "S3 ETag 无效", nil)
 	}
 	deadline := file.CreatedAt.Add(fileCleanupLease)
+	ctx, cancel := context.WithTimeout(ctx, fileOperationTimeout)
+	defer cancel()
 	file, err = s.repo.ReserveObject(ctx, ownerID, bucket, key, options, file, deadline)
 	if err != nil {
 		return domain.S3Object{}, err
 	}
-	if err := s.files.putReader(ctx, file, encoded); err != nil {
+	if err := s.files.putReader(ctx, &file, encoded); err != nil {
 		s.files.discardFailedUpload(ctx, file)
 		return domain.S3Object{}, domain.Wrap(domain.KindUnavailable, "保存文件失败", err)
 	}

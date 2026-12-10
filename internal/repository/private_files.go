@@ -12,6 +12,7 @@ type PrivateFiles interface {
 	List(context.Context, int, int, int) ([]domain.PrivateFile, int, error)
 	Owned(context.Context, int, int) (domain.PrivateFile, error)
 	Reserve(context.Context, int, domain.PrivateFile, time.Time) (domain.PrivateFile, error)
+	RecordStoragePart(context.Context, int, time.Time, domain.PrivateStoragePart) error
 	Publish(context.Context, int, int, time.Time, time.Time) (domain.PrivateFile, error)
 	BeginDeletion(context.Context, int, int, time.Time) (domain.PrivateFile, error)
 	ClaimCleanup(context.Context, time.Time, time.Time) (domain.PrivateFile, bool, error)
