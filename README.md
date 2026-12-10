@@ -25,12 +25,14 @@
 在 Linux 主机准备 Docker、Docker Compose v2、Bash、curl、OpenSSL 和 `flock`。安装器从 GHCR 拉取与所选发布版本对应的镜像。[GitHub Release](https://github.com/aurosk-star/oss-gateway/releases)
 
 ```bash
-bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.1.0/deploy.sh)
+bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.1.1/deploy.sh)
 ```
 
 Web 默认监听 `127.0.0.1:14327`。启动后使用 `admin` 和安装目录 `release.env` 中的 `DEFAULT_ADMIN_PASSWORD` 登录。安装目录默认为 `${XDG_DATA_HOME:-$HOME/.local/share}/oss-gateway`，也可用 `--dir` 指定。需要 S3 时加 `--s3`。通过反向代理部署时，首次安装前设置 `APP_URL` 为用户实际访问的 HTTP(S) 源。
 
-自动化安装可以先下载两个发布资产，在同一目录执行 `sha256sum -c deploy.sh.sha256`，再执行 `bash deploy.sh`。升级前备份 PostgreSQL、上传卷和 `release.env`，随后用新版本的安装器继续使用同一安装目录。
+在终端运行安装器会先选择中文或 English，再确认目录、Web 和 S3 设置。按回车接受默认值，最后输入 `y` 才开始部署。再次安装会沿用已有的站点配置和密钥。可用 `--lang zh` 或 `--lang en` 跳过语言选择。
+
+自动化安装可以先下载两个发布资产，在同一目录执行 `sha256sum -c deploy.sh.sha256`，再运行 `bash deploy.sh --non-interactive`。升级前备份 PostgreSQL、上传卷和 `release.env`，随后用新版本的安装器继续使用同一安装目录。
 
 ### 从源码部署
 
