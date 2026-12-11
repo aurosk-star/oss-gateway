@@ -34,3 +34,8 @@ verify-foundation:
 verify-auth: verify-foundation
 
 verify-external-auth: verify-auth
+
+.PHONY: ai-cli
+
+ai-cli:
+	go build -trimpath -o bin/objectharbor ./cmd/objectharbor
