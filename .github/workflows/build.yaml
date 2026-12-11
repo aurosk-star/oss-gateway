@@ -24,6 +24,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build and verify AI client release assets
+        run: bash .github/scripts/package-ai-cli.sh release
       - name: Prepare image names
         run: |
           repository=${GITHUB_REPOSITORY,,}
@@ -161,10 +166,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          assets=(release/deploy.sh release/deploy.sh.sha256 release/objectharbor-{linux,darwin}-{amd64,arm64} release/objectharbor-SHA256SUMS)
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" release/deploy.sh release/deploy.sh.sha256 \
-              --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$RELEASE_TAG" release/deploy.sh release/deploy.sh.sha256 \
-              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
           fi

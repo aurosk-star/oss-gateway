@@ -146,6 +146,21 @@ aws --profile object-harbor --region us-east-1 --endpoint-url http://127.0.0.1:1
 - HTTP 和 S3 接口定义可导入 Apifox 或其他 OpenAPI 工具。[HTTP OpenAPI](docs/contracts/object-harbor-http.openapi.yaml) · [S3 OpenAPI](docs/contracts/object-harbor-s3.openapi.yaml)
 - OneImg 旧客户端的路由、认证和响应兼容性。[OneImg API 契约基线](docs/contracts/oneimg-b8e7b39.md)
 
+### AI 客户端与 CI
+
+对象港负责文件存储、桶权限和配额。AI 客户端可直接使用 S3 SDK，也可以运行 `objectharbor` CLI 或由客户端启动的本机 MCP 工具。先在对象港为产物创建桶并签发有期限的凭据，再运行以下命令保存和回读同一份报告。
+
+```bash
+objectharbor configure
+objectharbor doctor --json
+objectharbor put report.md ai-artifacts/release/run-42/report.md --json
+objectharbor read-text ai-artifacts/release/run-42/report.md --json
+```
+
+从 [GitHub Releases](https://github.com/aurosk-star/oss-gateway/releases) 选择对应系统和架构的客户端，使用随包 SHA-256 校验。也可运行 `make ai-cli` 构建到 `bin/objectharbor`。将二进制加入 `PATH`。CI 可以直接注入桶凭据和端点的环境变量。
+
+MCP 客户端可从 [配置示例](skills/object-harbor/examples/) 加载 `objectharbor mcp serve`。默认提供列表、元信息和有界文本读取。启动参数 `--artifact-dir` 开放指定本机目录内的归档与下载。将 [对象港 Skill](skills/object-harbor/SKILL.md) 所在目录放入客户端的 Skill 目录即可复用产物交接流程。[CLI 与 MCP 契约](docs/contracts/object-harbor-cli.md) · [AI 文件服务契约](docs/contracts/object-harbor-ai.md)
+
 ## Docker 部署
 
 ### 免克隆安装
@@ -194,7 +209,7 @@ S3 使用独立监听，默认关闭。叠加配置后，S3 默认绑定宿主�
 
 ## 本地开发
 
-需要 Go 1.24.5+、Docker Compose 和 Bun 1.3+。使用 Docker 启动 PostgreSQL，再运行 API。
+需要 Go 1.26.12+、Docker Compose 和 Bun 1.3+。使用 Docker 启动 PostgreSQL，再运行 API。
 
 ```bash
 cp .env.example .env

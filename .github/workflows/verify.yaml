@@ -46,6 +46,14 @@ jobs:
           make test
           make test-integration
 
+      - name: Verify AI client and stdio tools
+        env:
+          CONFIG_SECRET: oss-gateway-ci-only-config-secret
+        run: |
+          go run ./cmd/objectharbor --help
+          go test ./skills/object-harbor ./internal/ai/mcp -count=1
+          go test -tags=integration ./internal/app -run '^TestAI(ServiceContract|Integration)$' -count=1 -v
+
   web:
     runs-on: ubuntu-latest
     defaults:
