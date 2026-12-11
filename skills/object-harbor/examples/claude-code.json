@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "object_harbor": {
+      "type": "stdio",
+      "command": "objectharbor",
+      "args": ["mcp", "serve"],
+      "env": {
+        "OBJECT_HARBOR_ENDPOINT": "${OBJECT_HARBOR_ENDPOINT}",
+        "OBJECT_HARBOR_BUCKET": "${OBJECT_HARBOR_BUCKET}",
+        "OBJECT_HARBOR_ACCESS_KEY": "${OBJECT_HARBOR_ACCESS_KEY}",
+        "OBJECT_HARBOR_SECRET_KEY": "${OBJECT_HARBOR_SECRET_KEY}"
+      }
+    }
+  }
+}

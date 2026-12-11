@@ -1,0 +1,10 @@
+[mcp_servers.object_harbor]
+command = "objectharbor"
+args = ["mcp", "serve"]
+env_vars = [
+  "OBJECT_HARBOR_ENDPOINT",
+  "OBJECT_HARBOR_BUCKET",
+  "OBJECT_HARBOR_REGION",
+  "OBJECT_HARBOR_ACCESS_KEY",
+  "OBJECT_HARBOR_SECRET_KEY",
+]

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "object_harbor": {
+      "command": "objectharbor",
+      "args": ["mcp", "serve"]
+    }
+  }
+}

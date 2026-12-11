@@ -14,3 +14,5 @@
 单对象硬上限 128 MiB，站点大小和 MIME 策略、账号配额与存储源容量也会限制上传。文本读取和 MCP 输出上限由客户端适配层执行。[S3 接口契约](object-harbor-s3.openapi.yaml)
 
 建议使用 `ai-artifacts/<project>/<run-id>/<filename>` 保存产物，例如 `ai-artifacts/release/run-42/report.md`。写入后记录对象键、字节数和 ETag，后续客户端可用同一桶权限读取。
+
+CLI 和本机 stdio MCP 可以使用同一份桶配置。CLI 可用于终端与 CI，MCP 面向 AI 客户端提供列表、元信息、有界文本读取及可选文件传输。[CLI 与 MCP 契约](object-harbor-cli.md) · [产物工作流 Skill](../../skills/object-harbor/SKILL.md)
