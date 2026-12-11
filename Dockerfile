@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.24-alpine AS api-build
+FROM golang:1.26.12-alpine AS api-build
 WORKDIR /src
 RUN apk add --no-cache gcc g++ musl-dev
 COPY go.mod go.sum ./

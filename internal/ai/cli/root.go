@@ -49,7 +49,7 @@ func Run(ctx context.Context, args, env []string, home string, in io.Reader, out
 	flags.StringVar(&cfg.bucket, "bucket", "", "S3 bucket")
 	flags.StringVar(&cfg.region, "region", "", "S3 region (us-east-1)")
 	flags.BoolVar(&cfg.json, "json", false, "Print a JSON result or error")
-	root.AddCommand(cfg.configure())
+	root.AddCommand(cfg.configure(), cfg.mcp())
 	root.AddCommand(cfg.objects()...)
 	executed, err := root.ExecuteContextC(ctx)
 	if err == nil {
