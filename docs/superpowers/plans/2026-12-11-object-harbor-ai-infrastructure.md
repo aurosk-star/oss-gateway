@@ -104,7 +104,8 @@
 - [x] 运行 `go generate ./ent` 并验证生成前后 Ent 工作区差异一致。运行 `go test ./...`、`go test -p 1 -tags=integration ./internal/...`、Skill 测试和 `git diff --check`。
 - [x] 提供 Linux 和 macOS 的 amd64、arm64 客户端二进制及 SHA-256。发布工作流校验构建产物。README 提供客户端安装、S3 凭据配置、Skill 与 MCP 接入及端到端示例。
 - [x] 在本机 Codex 和 Claude Code 宿主中验证配置解析。
-- [ ] 在已登录的 Codex 和 Claude Code 中验证模型发起的工具调用。
+- [x] 在已登录的 Codex 中验证模型发起的工具调用。
+- [ ] 在可调用模型的 Claude Code 环境中验证模型发起的工具调用。
 - [ ] 推送后核验 GitHub Actions 的实际运行结果和 GitHub Release 的五项客户端资产。
 
 ## 后续阶段 · 远程 MCP
@@ -130,3 +131,12 @@
 | 6 | `TestAIIntegration` 通过（1.78 秒）。CLI 归档与 MCP 回读、32 MiB 分片上传及 SHA-256 下载比对、预签名下载、只读拒绝和轮转撤销通过。全量 Go 测试和 `go test -count=1 -p 1 -tags=integration ./internal/...` 通过。Ent 生成前后现有差异的 SHA-256 一致。两个工作流通过 actionlint，Linux 和 macOS 的 amd64、arm64 客户端均已构建并通过校验。Linux amd64 已执行，另外三个目标完成交叉构建。 |
 
 GitHub Actions 与 Release 上传需在获授权推送后核验。P2 的远程 MCP 与 Agent 独立身份需要单独设计。
+
+
+## 2026-12-12 复测
+
+- 当前工作区通过全量 Go 测试、AI 客户端竞态检测和独立 PostgreSQL 17 集成测试。单独复跑的 `TestAIServiceContract` 用时 0.53 秒，`TestAIIntegration` 用时 1.36 秒，包含 32 MiB 分片下载比对和凭据轮转。Ent 生成前后工作区差异一致，两个工作流通过 actionlint，四个平台客户端重新构建并通过 SHA-256 校验。
+- 用临时 S3 桶和只读凭据运行已登录的 Codex。事件记录确认模型调用 `object_harbor.harbor_read_text` 成功，工具结果和最终回答均包含与测试文件逐字一致的随机内容。
+- Claude Code 的启动事件显示 `object_harbor` 已连接。默认模型请求返回 `Not logged in`，尝试 Sonnet 和 Sonnet 4.6 时返回模型不可访问。Claude Code 模型调用待可用的登录会话和模型权限。GitHub Actions 与 Release 实跑待发布验证。
+
+[远程 MCP 与 Agent 身份后续计划](2026-12-12-object-harbor-remote-mcp.md)

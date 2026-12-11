@@ -21,7 +21,7 @@
 在已安装 Docker、Docker Compose v2、Bash、curl、OpenSSL 和 `flock` 的 Linux 主机执行以下命令。
 
 ```bash
-bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.2.0/deploy.sh)
+bash <(curl -fsSL https://github.com/aurosk-star/oss-gateway/releases/download/v0.3.0/deploy.sh)
 ```
 
 安装向导支持中文和 English，可设置安装目录、Web 访问地址和 S3 监听。部署完成后访问 `http://127.0.0.1:14327`（默认地址），使用管理员账号 `admin` 以及安装目录 `release.env` 中的 `DEFAULT_ADMIN_PASSWORD` 登录。发布镜像支持 Linux amd64 和 arm64。更多选项见 [Docker 部署](#docker-部署)。
